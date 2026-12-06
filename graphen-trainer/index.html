@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graphen-Trainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&family=STIX+Two+Text:ital@0;1&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly, focused school trainer — calm, encouraging, no clutter
+   IDEA: a sheet of Karopapier with an ink-drawn graph, plus a 10-step staircase of levels
+   PICTURE: the live graph itself, large, drawn in blue ink on the grid
+   COLOUR and TYPE: paper white + ink blue, green right / coral wrong; Nunito + STIX for formulas
+   LAYOUT: one column, phone first: level bar, graph, 4 big answer buttons, feedback */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f7fc,#111419);--paper:light-dark(#ffffff,#1a1e25);--grid:light-dark(#e3e9f4,#252b35);
+--ink:light-dark(#172033,#e8ecf4);--mute:light-dark(#5b6680,#9aa5b8);--blue:light-dark(#2747d9,#86a0ff);--on:light-dark(#fff,#0d1220);
+--blue2:light-dark(#e8edff,#232c4a);--good:light-dark(#11804a,#4fd08f);--goodbg:light-dark(#e3f6ec,#173527);
+--bad:light-dark(#cf3d35,#ff7b72);--badbg:light-dark(#fde9e7,#3a1f1e);--line:light-dark(#d5dcea,#2e3542)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px}
+.f{font-family:"STIX Two Text","Cambria Math",Georgia,serif;font-style:italic;font-size:1.18em;white-space:nowrap}
+.f sup{font-size:.68em;font-style:normal}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.wrap{max-width:640px;margin:0 auto;padding:14px 14px 40px}
+.top{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:12px 14px;box-shadow:0 2px 0 var(--line)}
+.row{display:flex;align-items:center;gap:12px}
+.stairs{display:flex;align-items:flex-end;gap:3px;height:46px;flex:none}
+.stairs i{width:7px;border-radius:3px 3px 1px 1px;background:var(--grid);transition:background .3s}
+.stairs i.on{background:var(--blue)}.stairs i.cur{background:var(--blue);box-shadow:0 0 0 2px var(--blue2),0 0 0 4px var(--blue)}
+.lv{flex:1}
+.lv b{display:block;font-size:19px;font-weight:900;line-height:1.15}
+.lv span{color:var(--mute);font-size:14px;line-height:1.3;display:block}
+.menu{flex:none;min-height:44px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:var(--paper);font-weight:800;font-size:14px}
+.dots{display:flex;gap:6px;margin-top:10px;align-items:center;font-size:13px;color:var(--mute)}
+.dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);background:var(--paper);flex:none}
+.dots i.r{background:var(--good);border-color:var(--good)}.dots i.w{background:var(--bad);border-color:var(--bad)}
+.dots i.now{border-color:var(--blue)}
+.dots span{margin-left:auto}
+@media(max-width:430px){.lv span{display:none}.lv b{font-size:18px}}
+</style>
+<div class="wrap">
+<header class="top">
+  <div class="row">
+    <div class="stairs" id="stairs" aria-hidden="true"></div>
+    <div class="lv"><b id="lvName">Level 1</b><span id="lvSub"></span></div>
+    <button class="menu" id="menu">Alle Level</button>
+  </div>
+  <div class="dots" id="dots"></div>
+</header>
+
+<style>
+.card{margin-top:14px;background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 2px 0 var(--line)}
+.q{padding:14px 16px 4px;font-weight:800;font-size:17px}
+.eq{padding:26px 16px 30px;text-align:center;font-size:30px}
+.plot{display:block;width:100%;height:auto;aspect-ratio:7/5}
+.plot .g{stroke:var(--grid);stroke-width:1}
+.plot .ax{stroke:var(--mute);stroke-width:1.4}
+.plot text{fill:var(--mute);font:600 11px Nunito,sans-serif}
+.plot .cv{fill:none;stroke:var(--blue);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.plot .wr{fill:none;stroke:var(--bad);stroke-width:2.6;stroke-dasharray:7 6;stroke-linecap:round}
+.plot .draw{stroke-dasharray:2000;stroke-dashoffset:2000;animation:ink 1.1s ease-out forwards}
+@keyframes ink{to{stroke-dashoffset:0}}
+.legend{display:none;gap:16px;padding:0 16px 12px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+.legend.show{display:flex}
+.legend em{font-style:normal;display:inline-flex;align-items:center;gap:6px}
+.legend em::before{content:"";width:22px;height:0;border-top:3px solid var(--blue)}
+.legend em.x::before{border-top:3px dashed var(--bad)}
+</style>
+<section class="card">
+  <div class="q" id="qText">Welche Funktionsgleichung gehört zum Graphen?</div>
+  <div id="stage"></div>
+  <div class="legend" id="legend"><em>richtiger Graph</em><em class="x">deine Wahl</em></div>
+</section>
+
+<style>
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.opt{min-height:64px;padding:12px 14px;border-radius:16px;border:2px solid var(--line);background:var(--paper);text-align:left;display:flex;align-items:center;gap:10px;transition:transform .1s,border-color .2s,background .2s}
+.opt:active{transform:scale(.98)}
+.opt:hover:not(:disabled){border-color:var(--blue)}
+.opt .k{flex:none;width:26px;height:26px;border-radius:8px;background:var(--blue2);color:var(--blue);display:grid;place-items:center;font-weight:900;font-size:14px}
+.opt.ok{border-color:var(--good);background:var(--goodbg)}.opt.ok .k{background:var(--good);color:#fff}
+.opt.no{border-color:var(--bad);background:var(--badbg)}.opt.no .k{background:var(--bad);color:#fff}
+.opt:disabled{cursor:default}.opt.dim{opacity:.55}
+.opt.pic{flex-direction:column;align-items:stretch;padding:8px;gap:4px}
+.opt.pic .k{position:absolute;margin:4px}
+.opt.pic{position:relative}
+.opt.pic svg{width:100%;height:auto;display:block;border-radius:10px}
+@media(max-width:430px){.opts:not(.pics){grid-template-columns:minmax(0,1fr)}.opt{min-height:56px}}
+</style>
+<div class="opts" id="opts"></div>
+
+<style>
+.fb{display:none;margin-top:14px;border-radius:18px;padding:14px 16px;border:2px solid}
+.fb.show{display:block}
+.fb.ok{background:var(--goodbg);border-color:var(--good)}.fb.no{background:var(--badbg);border-color:var(--bad)}
+.fb h3{margin:0 0 6px;font-size:19px;font-weight:900}
+.fb ul{margin:0;padding-left:20px}.fb li{margin:3px 0}
+.next{display:none;width:100%;margin-top:12px;min-height:54px;border:0;border-radius:16px;background:var(--blue);color:var(--on);font-weight:900;font-size:18px}
+.next.show{display:block}
+.exb{margin-top:12px;min-height:48px;padding:0 18px;border-radius:14px;border:2px solid var(--bad);background:var(--paper);color:var(--bad);font-weight:900;font-size:16px;display:inline-flex;align-items:center;gap:8px}
+.exb svg{width:18px;height:18px}
+:root{--acc:light-dark(#d9601f,#ff9a5c)}
+.plot .gh{fill:none;stroke:var(--mute);stroke-width:2.2;stroke-dasharray:5 6;opacity:.7}
+.plot .arw{stroke:var(--acc);stroke-width:3.2;fill:none;stroke-linecap:round}
+.plot .asy{stroke:var(--acc);stroke-width:1.6;stroke-dasharray:4 5;opacity:.85}
+.plot .pt{fill:var(--acc)}
+.plot .lbl{fill:var(--acc);font:900 16px Nunito,sans-serif;paint-order:stroke;stroke:var(--paper);stroke-width:5px;stroke-linejoin:round}
+.plot .fade{animation:fd .5s ease-out both}
+.plot .arw.grow{animation:gr .6s ease-out forwards}
+@keyframes gr{to{stroke-dashoffset:0}}
+@keyframes fd{from{opacity:0}}
+.res.ex{max-width:560px;text-align:left;padding:18px 16px}
+.ex h2{font-size:22px;margin:0 0 10px;text-align:left}
+.ex .plot{border:1px solid var(--line);border-radius:14px}
+.exc{min-height:4.6em;margin:12px 2px 8px;font-size:16px}
+.exd{display:flex;gap:6px;justify-content:center;margin:6px 0 12px}
+.exd i{width:9px;height:9px;border-radius:50%;background:var(--grid)}.exd i.on{background:var(--acc)}
+.exr{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.exr button{min-height:50px;border-radius:14px;font-weight:900;font-size:16px}
+.exr .bk{border:2px solid var(--line);background:none}
+.exr .fw{border:0;background:var(--blue);color:var(--on)}
+.exr .bk:disabled{opacity:.4;cursor:default}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--acc)"/></marker></defs></svg>
+<div class="fb" id="fb" aria-live="polite"></div>
+<button class="next" id="next">Weiter</button>
+
+<style>
+.rules{margin-top:22px;color:var(--mute);font-size:14px;text-align:center}
+.rules b{color:var(--ink)}
+.reset{background:none;border:0;color:var(--mute);text-decoration:underline;font-size:14px;min-height:44px}
+.ov{position:fixed;inset:0;background:rgb(10 14 24/.55);display:none;place-items:center;padding:18px;z-index:9}
+.ov.show{display:grid}
+.res{background:var(--paper);border-radius:24px;padding:26px 22px;max-width:400px;width:100%;text-align:center;animation:pop .35s ease-out;max-height:90vh;overflow:auto}
+@keyframes pop{from{transform:scale(.9);opacity:0}}
+.res .big{font-size:56px;font-weight:900;line-height:1;color:var(--blue)}
+.res h2{margin:10px 0 6px;font-size:26px;line-height:1.1;font-weight:900}
+.res p{margin:0 0 18px;color:var(--mute)}
+.res .next{display:block}
+.list{text-align:left;max-width:460px}
+.list h2{text-align:center}
+.li{display:flex;gap:12px;align-items:center;width:100%;padding:10px 12px;margin:6px 0;border-radius:14px;border:2px solid var(--line);background:var(--paper);text-align:left;min-height:56px}
+.li .n{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:900;background:var(--grid);color:var(--mute)}
+.li.done .n{background:var(--blue2);color:var(--blue)}.li.cur{border-color:var(--blue)}.li.cur .n{background:var(--blue);color:var(--on)}
+.li b{display:block;line-height:1.2}.li small{color:var(--mute);font-size:13px;display:block;line-height:1.3}
+.li:disabled{opacity:.5;cursor:default}
+.close{margin-top:10px;width:100%;min-height:48px;border-radius:14px;border:2px solid var(--line);background:none;font-weight:800}
+</style>
+<p class="rules">Eine Runde hat 5 Aufgaben. <b>5 von 5</b>: Aufstieg · <b>3–4</b>: Level bleibt · <b>0–2</b>: Abstieg<br>
+<button class="reset" id="reset">Alles zurücksetzen</button></p>
+</div>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true"><div class="res" id="res"></div></div>
+
+<script>
+{
+const ROUND=5,N=10;
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const C=[-3,-2,-1,0,1,2,3],D=[-3,-2,-1,1,2,3],D2=[-2,-1,0,1,2];
+const ev=(f,x)=>{const t=x-f.d;if(f.n<0&&Math.abs(t)<1e-9)return null;return f.a*Math.pow(t,f.n)+f.c};
+function visible(f){let k=0,t=0;for(let x=-7;x<=7;x+=.1){t++;const y=ev(f,x);if(y!=null&&Math.abs(y)<4.6)k++}return k/t>.18}
+function combos(o){const out=[];for(const n of o.n)for(const a of o.a)for(const d of o.d||[0])for(const c of o.c||C){const f={a,n,d,c};if(visible(f))out.push(f)}return out}
+const P={
+ lines:combos({n:[1],a:[-3,-2,-1,-.5,.5,1,2,3]}),
+ normal:combos({n:[2],a:[-1,1]}),
+ para:combos({n:[2],a:[-3,-2,-1,-.5,.5,1,2,3]}),
+ pow:combos({n:[3,4],a:[-2,-1,-.5,.5,1,2]}),
+ hyp12:combos({n:[-1,-2],a:[-4,-2,-1,1,2,4]}),
+ hyp:combos({n:[-1,-2,-3,-4],a:[-4,-2,-1,1,2,4]}),
+ shift:combos({n:[2,3],a:[-2,-1,-.5,.5,1,2],d:D}),
+ shift2:combos({n:[4,-1,-2],a:[-2,-1,1,2],d:D}),
+ pro:combos({n:[1,2,3,4,-1,-2,-3],a:[-2,-1,-.5,.5,1,2],d:D2})};
+const LV=[
+ {name:'Geraden',sub:'y = mx + b: Steigung und y-Achsenabschnitt',pool:P.lines,dis:[P.lines],thr:1},
+ {name:'Normalparabel',sub:'y = ±x² + c, gemischt mit Geraden',pool:[...P.normal,...P.normal,...P.lines.slice(0,20)],dis:[P.lines,P.normal],thr:1},
+ {name:'Gestreckt & gestaucht',sub:'y = ax² + c mit verschiedenen Faktoren',pool:P.para,dis:[P.para,P.lines],thr:.9},
+ {name:'Höhere Potenzen',sub:'x³ und x⁴ erkennen',pool:P.pow,dis:[P.pow,P.para],thr:.9},
+ {name:'Erste Hyperbeln',sub:'x⁻¹ und x⁻² mit Asymptoten',pool:P.hyp12,dis:[P.hyp12,P.pow],thr:.9},
+ {name:'Alle Hyperbeln',sub:'x⁻¹ bis x⁻⁴, gerade und ungerade',pool:P.hyp,dis:[P.hyp,P.pow,P.para],thr:.8},
+ {name:'Links & rechts',sub:'a(x − d)ⁿ + c: Verschiebung in x-Richtung',pool:P.shift,dis:[P.shift],thr:.6},
+ {name:'Verschobene Hyperbeln',sub:'Asymptoten an beliebiger Stelle',pool:P.shift2,dis:[P.shift2,P.shift],thr:.6},
+ {name:'Umgekehrt',sub:'Gleichung gegeben: den passenden Graphen finden',pool:[...P.shift,...P.shift2],dis:[P.shift,P.shift2],thr:.6,rev:true},
+ {name:'Profi',sub:'Fast gleiche Antworten, beide Aufgabenarten',pool:P.pro,dis:[P.pro],thr:.3,mut:true,mix:true}];
+const NM={2:4,4:2,3:1,1:3,'-1':-3,'-3':-1,'-2':-4,'-4':-2};
+function mutate(f){const g={...f};const k=1+(Math.random()<.35);
+  for(let i=0;i<k;i++){const m=pick(['a','d','c','n','s']);
+    if(m==='a')g.a=-g.a;else if(m==='d')g.d=g.d?-g.d:pick([-1,1]);
+    else if(m==='c')g.c=g.c?-g.c:pick([-2,2]);else if(m==='n')g.n=NM[g.n];
+    else g.a=Math.abs(g.a)>=1?g.a/2:g.a*2}
+  return g}
+const key=f=>[f.a,f.n,f.d,f.c].join('|');
+function dist(f,g){let s=0,k=0;for(let x=-6.5;x<=6.5;x+=.25){const a=ev(f,x),b=ev(g,x);if(a==null||b==null)continue;
+  const cl=v=>Math.max(-6,Math.min(6,v));s+=Math.abs(cl(a)-cl(b));k++}return k?s/k:9}
+const decks={};
+function draw1(lv){const L=LV[lv];if(!decks[lv]||!decks[lv].length)decks[lv]=shuffle(L.pool.map(f=>({...f})));return decks[lv].pop()}
+function makeQ(lv){
+  const L=LV[lv],c=draw1(lv),o=[c];
+  for(let t=0;o.length<4&&t<800;t++){
+    const cand=L.mut&&t<500?mutate(c):{...pick(pick(L.dis))};
+    if(!cand.a||!visible(cand)||o.some(p=>key(p)===key(cand)||dist(p,cand)<(t<600?L.thr:.2)))continue;o.push(cand)}
+  return{c,o:shuffle(o),rev:L.rev||(L.mix&&Math.random()<.5)}}
+const num=v=>(v<0?'−':'')+String(Math.abs(v)).replace('.',',');
+function fmt(f){
+  const co=f.a===1?'':f.a===-1?'−':num(f.a);
+  const b=f.d===0?'x':`(x ${f.d>0?'−':'+'} ${Math.abs(f.d)})`;
+  const p=f.n===1?'':`<sup>${num(f.n)}</sup>`;
+  const cc=f.c===0?'':` ${f.c>0?'+':'−'} ${Math.abs(f.c)}`;
+  return `<span class="f">y = ${co}${b}${p}${cc}</span>`}
+function explain(f){
+  const L=[],n=f.n,ev2=Math.abs(n)%2===0;
+  if(n===1){L.push(`Hochzahl 1 → <b>Gerade</b>. Die Steigung ist ${num(f.a)}, sie ${f.a>0?'steigt':'fällt'} also.`);
+    L.push(f.d?`Bei x = ${num(f.d)} hat sie den Wert ${num(f.c)}.`:`Sie schneidet die y-Achse bei <b>${num(f.c)}</b>.`);return L}
+  if(n>0)L.push(ev2?`Gerade Hochzahl ${n} → <b>U-Form</b>${n===4?', unten flacher als bei x²':''}.`:`Ungerade Hochzahl 3 → <b>S-Kurve</b>.`);
+  else L.push(ev2?`Negative gerade Hochzahl → <b>Hyperbel</b>, beide Äste auf derselben Seite.`:`Negative ungerade Hochzahl → <b>Hyperbel</b>, Äste in gegenüberliegenden Bereichen.`);
+  if(f.a<0)L.push(`Minus vor dem Faktor → an der x-Achse <b>gespiegelt</b>.`);
+  if(Math.abs(f.a)>1)L.push(`Faktor ${num(Math.abs(f.a))} → <b>gestreckt</b> (steiler).`);
+  if(Math.abs(f.a)<1)L.push(`Faktor ${num(Math.abs(f.a))} → <b>gestaucht</b> (flacher).`);
+  if(f.d)L.push(n<0?`(x ${f.d>0?'−':'+'} ${Math.abs(f.d)}) → senkrechte Asymptote bei <b>x = ${num(f.d)}</b>, also um ${Math.abs(f.d)} nach ${f.d>0?'rechts':'links'}.`
+    :`(x ${f.d>0?'−':'+'} ${Math.abs(f.d)}) → um <b>${Math.abs(f.d)} nach ${f.d>0?'rechts':'links'}</b> verschoben (Achtung: Minus heißt rechts).`);
+  if(n<0)L.push(f.c?`${f.c>0?'+':'−'} ${Math.abs(f.c)} am Ende → waagerechte Asymptote bei <b>y = ${num(f.c)}</b>.`:`Keine Zahl am Ende → nähert sich der <b>x-Achse</b> an.`);
+  else if(f.c)L.push(`${f.c>0?'+':'−'} ${Math.abs(f.c)} am Ende → um <b>${Math.abs(f.c)} nach ${f.c>0?'oben':'unten'}</b> verschoben.`);
+  else if(!f.d)L.push(`Keine Zahl am Ende → geht durch <b>(0|0)</b>.`);
+  return L}
+const W=420,H=300,U=30,X=x=>(x+7)*U,Y=y=>(5-y)*U;
+function path(f){let d='',pen=false;
+  for(let x=-7;x<=7.0001;x+=.02){const y=ev(f,x);
+    if(y==null||!isFinite(y)||Math.abs(y)>40){pen=false;continue}
+    d+=(pen?'L':'M')+X(x).toFixed(1)+' '+Y(y).toFixed(1);pen=true}
+  return d}
+let cpN=0;
+function svg(f,wrong,anim,mini,extra,ghost){const id='cp'+(cpN++);
+  let s=`<svg class="plot" viewBox="0 0 420 300" role="img" aria-label="Funktionsgraph"><defs><clipPath id="${id}"><rect width="420" height="300"/></clipPath></defs>`;
+  for(let i=-7;i<=7;i++)s+=`<line class="g" x1="${X(i)}" y1="0" x2="${X(i)}" y2="${H}"/>`;
+  for(let j=-5;j<=5;j++)s+=`<line class="g" x1="0" y1="${Y(j)}" x2="${W}" y2="${Y(j)}"/>`;
+  s+=`<line class="ax" x1="0" y1="${Y(0)}" x2="${W}" y2="${Y(0)}"/><line class="ax" x1="${X(0)}" y1="0" x2="${X(0)}" y2="${H}"/>`;
+  const fs=mini?'style="font-size:22px"':'';const st=mini?4:2;
+  for(let i=-6;i<=6;i+=st)if(i)s+=`<text ${fs} x="${X(i)}" y="${Y(0)+(mini?24:15)}" text-anchor="middle">${num(i)}</text>`;
+  for(let j=-4;j<=4;j+=st)if(j)s+=`<text ${fs} x="${X(0)-6}" y="${Y(j)+(mini?8:4)}" text-anchor="end">${num(j)}</text>`;
+  if(!mini)s+=`<text x="${W-8}" y="${Y(0)-7}" text-anchor="end">x</text><text x="${X(0)+8}" y="13">y</text>`;
+  s+=`<g clip-path="url(#${id})">${ghost?`<path class="gh" d="${path(ghost)}"/>`:''}${wrong?`<path class="wr" d="${path(wrong)}"/>`:''}<path class="cv${anim?' draw':''}" ${mini?'style="stroke-width:5"':''} d="${path(f)}"/>${extra||''}</g></svg>`;
+  return s}
+/* ---------- Schritt-für-Schritt-Erklärung ---------- */
+const shapeTxt=n=>n===1?'eine Gerade durch (0|0) mit Steigung 1':n===2?'die Normalparabel (U-Form)':n===4?'eine U-Form, unten flacher als x²':n===3?'eine S-Kurve':n%2===0?'eine Hyperbel, beide Äste oben':'eine Hyperbel, Äste rechts oben und links unten';
+function pickX(f){const ok=v=>Math.abs(v)<=4.4;
+  let best=1,bs=-1;
+  for(const x of[1.5,1.3,1.2,1,-1.5,-1.3,-1,2,.8,-.8,2.5,-2.5,.6,-.6]){const b=Math.pow(x,f.n),y=f.a*b;
+    if(!(ok(y)&&ok(b)&&ok(y+f.c)&&Math.abs(x+f.d)<=6.3))continue;
+    const sc=f.a===1?1:Math.min(Math.abs(y-b),3);if(sc>bs+.05){bs=sc;best=x}}
+  return best}
+function steps(f,w){
+  const S=[],base={a:1,n:f.n,d:0,c:0},x0=pickX(f);let cur=base;
+  S.push({to:base,cap:`<b>Schritt 1 – Grundform:</b> Die Hochzahl ist ${num(f.n)}. ${fmt(base)} ist ${shapeTxt(f.n)}.`});
+  if(f.a!==1){const nx={...cur,a:f.a};const y1=Math.pow(x0,f.n),y2=f.a*y1;
+    const t=f.n===1?`Steigung ${num(f.a)}: Die Gerade ${f.a<0?'fällt':'steigt'}${Math.abs(f.a)>1?' steiler':Math.abs(f.a)<1?' flacher':''}.`
+      :`${f.a<0?'Minus → an der x-Achse <b>gespiegelt</b>. ':''}${Math.abs(f.a)>1?`Faktor ${num(Math.abs(f.a))} → <b>gestreckt</b>, jeder y-Wert wird ${num(Math.abs(f.a))}-mal so groß.`:Math.abs(f.a)<1?`Faktor ${num(Math.abs(f.a))} → <b>gestaucht</b>, jeder y-Wert wird kleiner.`:''}`;
+    S.push({from:cur,to:nx,ar:[x0,y1,x0,y2],lb:f.a<0&&Math.abs(f.a)===1?'gespiegelt':'·'+num(f.a),cap:`<b>Schritt ${S.length+1} – Faktor ${num(f.a)}:</b> ${t}`});cur=nx}
+  const yA=f.a*Math.pow(x0,f.n);
+  if(f.d){const nx={...cur,d:f.d};
+    S.push({from:cur,to:nx,ar:[x0,yA,x0+f.d,yA],lb:`${Math.abs(f.d)} nach ${f.d>0?'rechts':'links'}`,asy:f.n<0?{x:f.d}:null,
+      cap:`<b>Schritt ${S.length+1} – Klammer (x ${f.d>0?'−':'+'} ${Math.abs(f.d)}):</b> Der Graph rutscht um <b>${Math.abs(f.d)} nach ${f.d>0?'rechts':'links'}</b>. Merke: Minus in der Klammer heißt rechts!${f.n<0?` Die senkrechte Asymptote liegt jetzt bei x = ${num(f.d)}.`:''}`});cur=nx}
+  if(f.c){const nx={...cur,c:f.c};
+    S.push({from:cur,to:nx,ar:[x0+f.d,yA,x0+f.d,yA+f.c],lb:`${Math.abs(f.c)} nach ${f.c>0?'oben':'unten'}`,asy:f.n<0?{x:f.d||null,y:f.c}:null,
+      cap:`<b>Schritt ${S.length+1} – Zahl am Ende ${f.c>0?'+':'−'} ${Math.abs(f.c)}:</b> Der ganze Graph wandert um <b>${Math.abs(f.c)} nach ${f.c>0?'oben':'unten'}</b>.${f.n<0?` Die waagerechte Asymptote liegt jetzt bei y = ${num(f.c)}.`:''}`});cur=nx}
+  const D=[];if(w){
+    if(w.n!==f.n)D.push(`die Hochzahl ${num(w.n)} statt ${num(f.n)}`);
+    if(Math.sign(w.a)!==Math.sign(f.a))D.push(w.a<0?'ein Minus davor, ist also gespiegelt':'kein Minus davor, ist also nicht gespiegelt');
+    else if(Math.abs(w.a)!==Math.abs(f.a))D.push(`den Faktor ${num(Math.abs(w.a))} statt ${num(Math.abs(f.a))}`);
+    if(w.d!==f.d)D.push(w.d?`eine Verschiebung nach ${w.d>0?'rechts':'links'} um ${Math.abs(w.d)}`:'keine Verschiebung nach links/rechts');
+    if(w.c!==f.c)D.push(w.c?`eine Verschiebung nach ${w.c>0?'oben':'unten'} um ${Math.abs(w.c)}`:'keine Verschiebung nach oben/unten')}
+  S.push({to:f,wrong:w,final:true,cap:`<b>Fertig:</b> So entsteht ${fmt(f)}.${D.length?` Deine Wahl ${fmt(w)} (rot gestrichelt) hat ${D.join(', ')}.`:''}`});
+  return S}
+function arrowSvg(st,cls){if(!st.ar)return'';const[x1,y1,x2,y2]=st.ar,px1=X(x1),py1=Y(y1),px2=X(x2),py2=Y(y2);
+  let s='';const a=st.asy;
+  if(a){if(a.x!=null)s+=`<line class="asy fade" x1="${X(a.x)}" y1="0" x2="${X(a.x)}" y2="${H}"/>`;if(a.y!=null)s+=`<line class="asy fade" x1="0" y1="${Y(a.y)}" x2="${W}" y2="${Y(a.y)}"/>`}
+  const len=Math.hypot(px2-px1,py2-py1);
+  s+=`<circle class="pt" cx="${px1}" cy="${py1}" r="4.5"/>`;
+  if(len>6)s+=`<line class="arw ${cls}" style="stroke-dasharray:${len};stroke-dashoffset:${cls?len:0}" x1="${px1}" y1="${py1}" x2="${px2}" y2="${py2}" marker-end="url(#ah)"/>`;
+  const vert=Math.abs(px2-px1)<1,mx=(px1+px2)/2,my=(py1+py2)/2,right=mx<W-120;
+  s+=vert?`<text class="lbl fade" x="${mx+(right?12:-12)}" y="${my+5}" text-anchor="${right?'start':'end'}">${st.lb}</text>`
+         :`<text class="lbl fade" x="${mx}" y="${my+(py1<40?24:-12)}" text-anchor="middle">${st.lb}</text>`;
+  return s}
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let EX=null,raf=0;
+function exGo(i){const S=EX.S;EX.i=i;const st=S[i],box=$('exS');cancelAnimationFrame(raf);
+  $('exC').innerHTML=st.cap;
+  $('exD').innerHTML=S.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('');
+  $('exB').disabled=i===0;$('exF').textContent=i===S.length-1?'Schließen':'Nächster Schritt';
+  $('exL').style.display=st.final&&st.wrong?'flex':'none';
+  if(st.final){box.innerHTML=svg(st.to,st.wrong,false);return}
+  if(!st.from){box.innerHTML=svg(st.to,null,true);return}
+  const t0=performance.now(),T=RM?0:1100,a=st.from,b=st.to;
+  const frame=now=>{let p=T?Math.min(1,(now-t0)/T):1;const e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+    const g={n:b.n,a:a.a+(b.a-a.a)*e,d:a.d+(b.d-a.d)*e,c:a.c+(b.c-a.c)*e};
+    if(Math.abs(g.a)<.02)g.a=.02*(b.a<0?-1:1);
+    box.innerHTML=svg(g,null,false,false,p>=1?arrowSvg(st,RM?'':'grow'):'',a);
+    if(p<1)raf=requestAnimationFrame(frame)};
+  raf=requestAnimationFrame(frame)}
+function openEx(){
+  EX={S:steps(Q.c,Q.wrong),i:0};
+  $('res').className='res ex';
+  $('res').innerHTML=`<h2>So entsteht der Graph</h2><div id="exS"></div>
+   <div class="legend" id="exL" style="display:none;padding:8px 2px 0"><em>richtiger Graph</em><em class="x">deine Wahl</em></div>
+   <div class="exc" id="exC" aria-live="polite"></div><div class="exd" id="exD"></div>
+   <div class="exr"><button class="bk" id="exB">Zurück</button><button class="fw" id="exF">Nächster Schritt</button></div>`;
+  $('ov').classList.add('show');
+  $('exB').onclick=()=>exGo(Math.max(0,EX.i-1));
+  $('exF').onclick=()=>{if(EX.i>=EX.S.length-1){cancelAnimationFrame(raf);$('ov').classList.remove('show');$('next').focus()}else exGo(EX.i+1)};
+  exGo(0);$('exF').focus()}
+let st={lv:0,best:0,res:[],solved:0};
+try{const s=JSON.parse(localStorage.getItem('graphTrainer10')||'null');if(s&&s.lv>=0&&s.lv<N)st={lv:s.lv,best:Math.max(s.best||0,s.lv),res:Array.isArray(s.res)?s.res.slice(0,ROUND-1):[],solved:s.solved||0}}catch(e){}
+const save=()=>{try{localStorage.setItem('graphTrainer10',JSON.stringify(st))}catch(e){}};
+let Q,done=false;
+const $=id=>document.getElementById(id);
+function head(){
+  $('stairs').innerHTML=LV.map((_,i)=>`<i style="height:${8+i*4}px" class="${i<st.lv?'on':i===st.lv?'cur':''}"></i>`).join('');
+  $('lvName').textContent=`Level ${st.lv+1}: ${LV[st.lv].name}`;$('lvSub').textContent=LV[st.lv].sub;
+  $('dots').innerHTML=Array.from({length:ROUND},(_,i)=>`<i class="${st.res[i]===true?'r':st.res[i]===false?'w':i===st.res.length?'now':''}"></i>`).join('')+`<span>${st.solved} gelöst</span>`}
+function newQ(){
+  Q=makeQ(st.lv);done=false;head();
+  $('legend').classList.remove('show');$('fb').className='fb';$('next').className='next';
+  if(Q.rev){$('qText').textContent='Welcher Graph gehört zu dieser Gleichung?';$('stage').innerHTML=`<div class="eq">${fmt(Q.c)}</div>`;
+    $('opts').className='opts pics';
+    $('opts').innerHTML=Q.o.map((f,i)=>`<button class="opt pic" data-i="${i}" aria-label="Graph ${'ABCD'[i]}"><span class="k">${'ABCD'[i]}</span>${svg(f,null,false,true)}</button>`).join('')}
+  else{$('qText').textContent='Welche Funktionsgleichung gehört zum Graphen?';$('stage').innerHTML=svg(Q.c,null,true);
+    $('opts').className='opts';
+    $('opts').innerHTML=Q.o.map((f,i)=>`<button class="opt" data-i="${i}"><span class="k">${'ABCD'[i]}</span>${fmt(f)}</button>`).join('')}}
+function answer(i){
+  if(done)return;done=true;const f=Q.o[i],ok=f===Q.c;Q.wrong=f;
+  st.res.push(ok);if(ok)st.solved++;save();head();
+  [...$('opts').children].forEach((b,j)=>{b.disabled=true;if(Q.o[j]===Q.c)b.classList.add('ok');else if(j===i)b.classList.add('no');else b.classList.add('dim')});
+  if(!ok&&!Q.rev){$('stage').innerHTML=svg(Q.c,f);$('legend').classList.add('show')}
+  const fb=$('fb');fb.className='fb show '+(ok?'ok':'no');
+  fb.innerHTML=`<h3>${ok?pick(['Richtig!','Genau!','Stark!','Sitzt!']):'Leider nicht.'}</h3>${ok?'':Q.rev?`<p style="margin:0 0 6px">Du hast den Graphen von ${fmt(f)} gewählt.</p>`:`<p style="margin:0 0 6px">Richtig ist ${fmt(Q.c)}</p>`}<ul>${explain(Q.c).map(t=>`<li>${t}</li>`).join('')}</ul>`+(ok?'':`<button class="exb" id="exOpen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Erklärung ansehen</button>`);
+  if(!ok)$('exOpen').onclick=openEx;
+  const nx=$('next');nx.textContent=st.res.length>=ROUND?'Runde auswerten':'Weiter';nx.className='next show';nx.focus({preventScroll:true});
+  fb.scrollIntoView({behavior:'smooth',block:'nearest'})}
+function finish(){
+  const r=st.res.filter(Boolean).length,old=st.lv;let t,p;
+  if(r===ROUND){if(st.lv<N-1){st.lv++;t='Aufgestiegen!';p=`Alle ${ROUND} richtig. Weiter mit Level ${st.lv+1}: ${LV[st.lv].name}.`}
+    else{t='Profi-Status!';p='Fehlerfrei auf dem höchsten Level. Du bleibst ganz oben.'}}
+  else if(r>=3){t='Solide, du bleibst.';p=`Noch eine Runde auf Level ${st.lv+1}. Mit 5 von 5 steigst du auf.`}
+  else{if(st.lv>0){st.lv--;t='Ein Level zurück.';p=`Kein Problem: Auf Level ${st.lv+1} festigst du die Grundlagen.`}
+    else{t='Weiter üben!';p='Schau dir die Erklärungen nach jeder Aufgabe genau an.'}}
+  st.best=Math.max(st.best,st.lv);st.res=[];save();
+  $('res').className='res';
+  $('res').innerHTML=`<div class="big">${r}/${ROUND}</div><h2>${t}</h2><p>${p}</p><button class="next" id="go">${st.lv>old?'Zum nächsten Level':'Neue Runde'}</button>`;
+  $('ov').classList.add('show');$('go').onclick=()=>{$('ov').classList.remove('show');newQ()};$('go').focus()}
+function levels(){
+  $('res').className='res list';
+  $('res').innerHTML=`<h2>Alle 10 Level</h2><p style="text-align:center">Freigeschaltete Level kannst du jederzeit üben.</p>`+
+   LV.map((L,i)=>`<button class="li ${i===st.lv?'cur':i<=st.best?'done':''}" data-l="${i}" ${i>st.best?'disabled':''}><span class="n">${i+1}</span><span><b>${L.name}</b><small>${L.sub} · ${L.pool.length} Aufgaben</small></span></button>`).join('')+
+   `<button class="close" id="cls">Schließen</button>`;
+  $('ov').classList.add('show');$('cls').onclick=()=>$('ov').classList.remove('show');$('cls').focus()}
+$('res').addEventListener('click',e=>{const b=e.target.closest('.li');if(b&&!b.disabled){st.lv=+b.dataset.l;st.res=[];save();$('ov').classList.remove('show');newQ()}});
+$('menu').addEventListener('click',levels);
+$('opts').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b)answer(+b.dataset.i)});
+$('next').addEventListener('click',()=>{st.res.length>=ROUND?finish():newQ()});
+$('reset').addEventListener('click',()=>{st={lv:0,best:0,res:[],solved:0};save();newQ()});
+document.addEventListener('keydown',e=>{if($('ov').classList.contains('show')){if(e.key==='Escape')$('ov').classList.remove('show');return}
+  const i='1234abcd'.indexOf(e.key.toLowerCase());if(i>=0&&!done)answer(i%4);
+  else if(e.key==='Enter'&&done&&document.activeElement!==$('next'))$('next').click()});
+newQ();
+}
+</script>
+</body>
+</html>
